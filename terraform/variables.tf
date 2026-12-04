@@ -1,16 +1,36 @@
 variable "project_id" {
-  type        = string
   description = "GCP project ID"
+  type        = string
 }
 
 variable "region" {
-  type        = string
   description = "GCP region"
+  type        = string
   default     = "europe-west1"
 }
 
 variable "static_site_bucket_name" {
-  type        = string
   description = "Name of the GCS bucket for the static site"
+  type        = string
   default     = "static_site_bucket"
+}
+variable "sql_instance_name" {
+  description = "Base name of the Cloud SQL instance (a random suffix is appended)"
+  type        = string
+}
+
+variable "database_name" {
+  description = "Name of the application database"
+  type        = string
+}
+
+variable "db_user" {
+  description = "Application database user"
+  type        = string
+}
+
+variable "db_password" {
+  description = "Password for the application database user. Supply via TF_VAR_db_password, never in a file."
+  type        = string
+  sensitive   = true
 }
