@@ -1,7 +1,7 @@
 terraform {
   backend "gcs" {
-    bucket  = "devops-test-516703-tfstate"
-    prefix  = "terraform/state"
+    bucket = "devops-test-516703-tfstate"
+    prefix = "terraform/state"
   }
 
   required_providers {
