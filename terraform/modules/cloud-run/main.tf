@@ -78,7 +78,7 @@ resource "google_cloud_run_v2_service" "app" {
 
       startup_probe {
         http_get {
-          path = "/healthz" # goes through nginx -> php-fpm, hence the dependency above
+          path = "/health" # goes through nginx -> php-fpm, hence the dependency above
           port = 8080
         }
         period_seconds    = 5

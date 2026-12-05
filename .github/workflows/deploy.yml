@@ -1,0 +1,132 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]          # deploy on merge/push to main
+  pull_request:
+    branches: [main]          # PRs run tests and validation only
+
+# OIDC token is needed for Workload Identity Federation (no stored keys)
+permissions:
+  contents: read
+  id-token: write
+
+# Never run two deployments (Terraform applies) at once
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: devops-test-516703
+  REGION: europe-west1
+  REGISTRY: europe-west1-docker.pkg.dev/devops-test-516703/app-images
+  TF_VERSION: "1.9.8"         # set to the output of `terraform version` on your machine
+
+jobs:
+  # ------------------------------------------------------------------ tests
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer
+
+      - name: Install PHP dependencies
+        working-directory: app
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Run PHPUnit tests
+        working-directory: app
+        run: vendor/bin/phpunit
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform format check
+        run: terraform -chdir=terraform fmt -check -recursive
+
+      - name: Terraform validate (no backend, no credentials needed)
+        run: |
+          terraform -chdir=terraform init -backend=false
+          terraform -chdir=terraform validate
+
+  # ---------------------------------------------------------- build + deploy
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Compute image tag (short commit SHA, never "latest")
+        run: echo "TAG=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
+
+      - name: Build images
+        run: |
+          docker build -f app/Dockerfile.php   -t "$REGISTRY/php-app:$TAG"   app
+          docker build -f app/Dockerfile.nginx -t "$REGISTRY/nginx-app:$TAG" app
+
+      # Integration test: same shared-network layout as Cloud Run (sidecar)
+      - name: Smoke test the two containers together
+        run: |
+          docker run -d --name php -p 8080:8080 "$REGISTRY/php-app:$TAG"
+          docker run -d --name nginx --network container:php "$REGISTRY/nginx-app:$TAG"
+          for i in $(seq 1 20); do curl -fsS http://localhost:8080/health && break; sleep 1; done
+          curl -fsS http://localhost:8080/health
+          curl -fsS http://localhost:8080/static/hello.txt
+
+      - name: Push images
+        run: |
+          docker push "$REGISTRY/php-app:$TAG"
+          docker push "$REGISTRY/nginx-app:$TAG"
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false      # so `terraform output -raw` returns clean text
+
+      - name: Terraform init (GCS remote state)
+        run: terraform -chdir=terraform init
+
+      - name: Terraform plan
+        env:
+          TF_VAR_db_password: ${{ secrets.DB_PASSWORD }}
+          TF_VAR_image_tag: ${{ env.TAG }}
+        run: terraform -chdir=terraform plan -out=tfplan
+
+      - name: Terraform apply (rolls out the new Cloud Run revision)
+        env:
+          TF_VAR_db_password: ${{ secrets.DB_PASSWORD }}
+          TF_VAR_image_tag: ${{ env.TAG }}
+        run: terraform -chdir=terraform apply -auto-approve tfplan
+
+      - name: Sync static files to the bucket served at /static/*
+        run: |
+          BUCKET=$(terraform -chdir=terraform output -raw static_bucket_name)
+          gcloud storage rsync app/static "gs://$BUCKET/static" --recursive
+
+      - name: Post-deploy check through the load balancer
+        run: |
+          IP=$(terraform -chdir=terraform output -raw load_balancer_ip)
+          curl -fsSk --retry 5 --retry-delay 5 "https://$IP/health"

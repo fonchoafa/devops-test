@@ -1,12 +1,14 @@
 <?php
 declare(strict_types=1);
 
+require __DIR__ . '/db.php';
+
 header('Content-Type: application/json');
 
-// Liveness endpoint: deliberately does not touch the DB, so a DB outage
-// doesn't get the container killed.
+// Liveness endpoint. Not /healthz: Cloud Run's front end reserves that path.
+// Deliberately skips the DB so a DB outage doesn't get the container killed.
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-if ($path === '/healthz') {
+if ($path === '/health') {
     echo json_encode(['status' => 'ok']);
     exit;
 }
@@ -18,12 +20,10 @@ function env(string $key, ?string $default = null): ?string
     return ($v === false || $v === '') ? $default : $v;
 }
 
-$name = env('DB_NAME');
-$user = env('DB_USER');
-$pass = env('DB_PASSWORD');
-$socket = env('DB_SOCKET'); // Cloud Run: /cloudsql/<project:region:instance>
-$host = env('DB_HOST', '127.0.0.1'); // local development fallback
-$port = env('DB_PORT', '3306');
+$name   = env('DB_NAME');
+$user   = env('DB_USER');
+$pass   = env('DB_PASSWORD');
+$socket = env('DB_SOCKET');
 
 if (!$name || !$user || $pass === null) {
     http_response_code(500);
@@ -31,10 +31,7 @@ if (!$name || !$user || $pass === null) {
     exit;
 }
 
-// Unix socket on Cloud Run (Cloud SQL connector), TCP otherwise.
-$dsn = $socket
-    ? "mysql:unix_socket={$socket};dbname={$name};charset=utf8mb4"
-    : "mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4";
+$dsn = buildDsn($name, $socket, env('DB_HOST', '127.0.0.1'), env('DB_PORT', '3306'));
 
 try {
     $pdo = new PDO($dsn, $user, $pass, [
@@ -44,16 +41,10 @@ try {
         PDO::ATTR_EMULATE_PREPARES   => false,
     ]);
     $version = $pdo->query('SELECT VERSION() AS v')->fetch()['v'];
-
-    echo json_encode([
-        'status'    => 'ok',
-        'database'  => $name,
-        'mysql'     => $version,
-        'transport' => $socket ? 'unix_socket' : 'tcp',
-    ]);
+    echo json_encode(['status' => 'ok', 'database' => $name, 'mysql' => $version,
+                      'transport' => $socket ? 'unix_socket' : 'tcp']);
 } catch (PDOException $e) {
-    // Log the real error (goes to Cloud Logging), return a generic one to the client.
-    error_log('DB connection failed: ' . $e->getMessage());
+    error_log('DB connection failed: ' . $e->getMessage()); // goes to Cloud Logging
     http_response_code(503);
     echo json_encode(['status' => 'error', 'message' => 'Database unavailable']);
 }
