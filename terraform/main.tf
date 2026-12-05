@@ -1,7 +1,30 @@
-resource "google_storage_bucket" "static-site" {
-  name          = var.static_site_bucket_name
-  location      = var.region
-  force_destroy = true # fine for the test; set to false in prod
+# Enable the APIs the stack needs; without these the first apply fails with 403s.
+# https://cloud.google.com/service-usage/docs/enable-disable
+locals {
+  required_apis = [
+    "sqladmin.googleapis.com",
+    "run.googleapis.com",
+    "compute.googleapis.com",
+    "artifactregistry.googleapis.com",
+    "secretmanager.googleapis.com",
+    "iam.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "cloudbuild.googleapis.com",
+  ]
+}
+
+resource "google_project_service" "apis" {
+  for_each           = toset(local.required_apis)
+  service            = each.value
+  disable_on_destroy = false # don't break other things in the project on destroy
+}
+
+# Bucket for static files
+# https://cloud.google.com/storage/docs/creating-buckets
+resource "google_storage_bucket" "static_site" {
+  name                        = var.static_site_bucket_name
+  location                    = var.region
+  force_destroy               = true # fine for the test; set to false in prod
   uniform_bucket_level_access = true
 }
 
@@ -15,6 +38,38 @@ module "cloud_sql" {
   user_name     = var.db_user
   user_password = var.db_password
   region        = var.region
+
+  depends_on = [google_project_service.apis]
 }
 
+# https://cloud.google.com/artifact-registry/docs/docker
+resource "google_artifact_registry_repository" "app" {
+  repository_id = var.artifact_repo_name
+  location      = var.region
+  format        = "DOCKER"
+  description   = "Container images for the PHP-FPM + Nginx application"
 
+  depends_on = [google_project_service.apis]
+}
+
+# Resource renamed from "static-site" to "static_site" (naming convention).
+# This keeps the existing bucket instead of destroying and recreating it.
+moved {
+  from = google_storage_bucket.static-site
+  to   = google_storage_bucket.static_site
+}
+
+module "cloud_run" {
+  source = "./modules/cloud-run"
+
+  project_id               = var.project_id
+  region                   = var.region
+  image_registry           = google_artifact_registry_repository.app.registry_uri
+  image_tag                = var.image_tag
+  cloudsql_connection_name = module.cloud_sql.connection_name
+  db_name                  = module.cloud_sql.database_name
+  db_user                  = module.cloud_sql.user_name
+  db_password              = var.db_password
+
+  depends_on = [google_project_service.apis]
+}
