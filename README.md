@@ -96,11 +96,11 @@ cloud_run_ingress       = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
 
 Secrets and per-deploy values come from environment variables and are never written to a file:
 
-| Variable | Meaning | Example |
-|---|---|---|
-| `TF_VAR_db_password` | Password of the application DB user | `export TF_VAR_db_password='...'` |
-| `TF_VAR_image_tag` | Image tag to deploy (git SHA) | `export TF_VAR_image_tag=$(git rev-parse --short HEAD)` |
-| `TF_VAR_lb_cert_mode` | Optional: `none`, `self_signed` (default) or `managed` | `export TF_VAR_lb_cert_mode=self_signed` |
+| Variable              | Meaning                                                | Example                                                 |
+| --------------------- | ------------------------------------------------------ | ------------------------------------------------------- |
+| `TF_VAR_db_password`  | Password of the application DB user                    | `export TF_VAR_db_password='...'`                       |
+| `TF_VAR_image_tag`    | Image tag to deploy (git SHA)                          | `export TF_VAR_image_tag=$(git rev-parse --short HEAD)` |
+| `TF_VAR_lb_cert_mode` | Optional: `none`, `self_signed` (default) or `managed` | `export TF_VAR_lb_cert_mode=self_signed`                |
 
 PowerShell: `$env:TF_VAR_db_password = '...'`.
 
@@ -173,11 +173,11 @@ The Cloud Run `run.app` URL does **not** work directly. Ingress is restricted to
 
 ### HTTPS options
 
-| `lb_cert_mode` | Behaviour |
-|---|---|
-| `self_signed` (default) | Works immediately, no domain needed. Browsers warn. |
-| `managed` | Google-managed certificate for `<ip>.sslip.io` (free wildcard DNS). Provisioning takes 15 to 60 minutes, and can fail if the CA cannot validate the shared domain. |
-| `none` | HTTP only. |
+| `lb_cert_mode`          | Behaviour                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `self_signed` (default) | Works immediately, no domain needed. Browsers warn.                                                                                                                |
+| `managed`               | Google-managed certificate for `<ip>.sslip.io` (free wildcard DNS). Provisioning takes 15 to 60 minutes, and can fail if the CA cannot validate the shared domain. |
+| `none`                  | HTTP only.                                                                                                                                                         |
 
 A real deployment would use a managed certificate on a domain you own.
 
@@ -194,9 +194,9 @@ scripts/get_lb_ip.sh <dev|staging|prod> [--check]
 
 ## CI/CD pipeline (`.github/workflows/deploy.yml`)
 
-| Job | Runs on | Steps |
-|---|---|---|
-| `test` | pull requests and pushes | PHPUnit, `terraform fmt -check`, `terraform validate` |
+| Job      | Runs on                               | Steps                                                                                                                                                                      |
+| -------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test`   | pull requests and pushes              | PHPUnit, `terraform fmt -check`, `terraform validate`                                                                                                                      |
 | `deploy` | pushes to `main`, after `test` passes | authenticate, build both images, smoke-test them together, push, `terraform plan` and `apply`, sync static files, check `/health` through the load balancer, report the IP |
 
 Design points:
@@ -236,11 +236,11 @@ gcloud iam service-accounts add-iam-policy-binding $SA --role=roles/iam.workload
 
 Then add these **GitHub repository secrets** (Settings, Secrets and variables, Actions):
 
-| Secret | Value |
-|---|---|
-| `WIF_PROVIDER` | `projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/providers/github-provider` |
-| `WIF_SERVICE_ACCOUNT` | `github-deployer@devops-test-516703.iam.gserviceaccount.com` |
-| `DB_PASSWORD` | the database password, passed to Terraform as `TF_VAR_db_password` |
+| Secret                | Value                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `WIF_PROVIDER`        | `projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/providers/github-provider` |
+| `WIF_SERVICE_ACCOUNT` | `github-deployer@devops-test-516703.iam.gserviceaccount.com`                                        |
+| `DB_PASSWORD`         | the database password, passed to Terraform as `TF_VAR_db_password`                                  |
 
 ## Design decisions
 
@@ -255,19 +255,19 @@ Then add these **GitHub repository secrets** (Settings, Secrets and variables, A
 
 ## Troubleshooting
 
-| Symptom | Cause and fix |
-|---|---|
-| `Error 403 ... API has not been used` | An API is not enabled yet. `terraform apply` enables them, or run `gcloud services enable <api>`. Allow a minute to propagate. |
-| Cloud Run revision fails its startup probe | Read the logs: `gcloud run services logs read php-nginx-app --region europe-west1 --limit 50`. See "Problems encountered". |
-| `curl` to the IP: handshake failed or empty reply | The load balancer was just created and needs 5 to 10 minutes. Check that the forwarding rules exist: `gcloud compute forwarding-rules list --global`. |
-| `404` on `/static/hello.txt` | Files were not uploaded. Run the `gcloud storage rsync` command above. |
-| `404` or `403` on the `run.app` URL | Expected. Ingress allows only the load balancer. Set `cloud_run_ingress = "INGRESS_TRAFFIC_ALL"` temporarily to test directly. |
-| Terraform prompts for `var.image_tag` or `var.db_password` | The environment variables are not set in this shell. |
-| `Output "static_bucket_name" not found` | Run `terraform apply` once so outputs are written to state. |
-| `Module not installed` | Run `terraform init` after adding a module. |
-| PowerShell: `Invalid target ...` | Quote it: `terraform apply '-target=google_artifact_registry_repository.app'`. |
-| Git Bash: `Python was not found` | The `gcloud` wrapper cannot find Python. Use `gcloud.cmd` (the script already does). |
-| `schannel` error from curl on Windows | Use `curl.exe -k --ssl-no-revoke https://<ip>/`. |
+| Symptom                                                    | Cause and fix                                                                                                                                         |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Error 403 ... API has not been used`                      | An API is not enabled yet. `terraform apply` enables them, or run `gcloud services enable <api>`. Allow a minute to propagate.                        |
+| Cloud Run revision fails its startup probe                 | Read the logs: `gcloud run services logs read php-nginx-app --region europe-west1 --limit 50`. See "Problems encountered".                            |
+| `curl` to the IP: handshake failed or empty reply          | The load balancer was just created and needs 5 to 10 minutes. Check that the forwarding rules exist: `gcloud compute forwarding-rules list --global`. |
+| `404` on `/static/hello.txt`                               | Files were not uploaded. Run the `gcloud storage rsync` command above.                                                                                |
+| `404` or `403` on the `run.app` URL                        | Expected. Ingress allows only the load balancer. Set `cloud_run_ingress = "INGRESS_TRAFFIC_ALL"` temporarily to test directly.                        |
+| Terraform prompts for `var.image_tag` or `var.db_password` | The environment variables are not set in this shell.                                                                                                  |
+| `Output "static_bucket_name" not found`                    | Run `terraform apply` once so outputs are written to state.                                                                                           |
+| `Module not installed`                                     | Run `terraform init` after adding a module.                                                                                                           |
+| PowerShell: `Invalid target ...`                           | Quote it: `terraform apply '-target=google_artifact_registry_repository.app'`.                                                                        |
+| Git Bash: `Python was not found`                           | The `gcloud` wrapper cannot find Python. Use `gcloud.cmd` (the script already does).                                                                  |
+| `schannel` error from curl on Windows                      | Use `curl.exe -k --ssl-no-revoke https://<ip>/`.                                                                                                      |
 
 ## Problems encountered and how they were solved
 
@@ -294,3 +294,4 @@ Then add these **GitHub repository secrets** (Settings, Secrets and variables, A
 - **Cost controls:** budget alerts, `min_instance_count` tuned per environment
 
 See [`extra.md`](extra.md) for what is already included beyond the brief.
+![CI/CD pipeline: test and deploy jobs passing](docs/pipeline-run.png)
