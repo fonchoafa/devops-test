@@ -18,3 +18,8 @@ output "load_balancer_ip" {
 output "https_url" {
   value = var.lb_cert_mode == "none" ? null : "https://${google_compute_global_address.lb.address}.sslip.io"
 }
+
+output "static_bucket_name" {
+  description = "Bucket that holds /static/* files (CI syncs app/static into it)"
+  value       = google_storage_bucket.static_site.name
+}
