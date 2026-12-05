@@ -3,3 +3,6 @@
 *.tfstate.*
 *.tfvars.secrets
 crash.log
+tfplan
+*.tfplan
+app/vendor/

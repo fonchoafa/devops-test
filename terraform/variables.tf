@@ -45,3 +45,20 @@ variable "image_tag" {
   description = "Tag of the container images to deploy (git SHA from CI). No default on purpose, never deploy 'latest'."
   type        = string
 }
+
+variable "lb_cert_mode" {
+  description = "HTTPS certificate: none (HTTP only), self_signed (instant, browser warning), managed (Google-managed on <ip>.sslip.io, 15-60 min)"
+  type        = string
+  default     = "self_signed"
+}
+
+variable "cloud_run_ingress" {
+  description = "Cloud Run ingress. Use INGRESS_TRAFFIC_ALL while testing the service directly, INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER once the LB is verified."
+  type        = string
+  default     = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+
+  validation {
+    condition     = contains(["INGRESS_TRAFFIC_ALL", "INGRESS_TRAFFIC_INTERNAL_ONLY", "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"], var.cloud_run_ingress)
+    error_message = "Must be INGRESS_TRAFFIC_ALL, INGRESS_TRAFFIC_INTERNAL_ONLY or INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER."
+  }
+}

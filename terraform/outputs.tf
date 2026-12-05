@@ -10,3 +10,11 @@ output "service_url" {
   description = "Direct run.app URL of the Cloud Run service"
   value       = module.cloud_run.service_url
 }
+
+output "load_balancer_ip" {
+  value = google_compute_global_address.lb.address
+}
+
+output "https_url" {
+  value = var.lb_cert_mode == "none" ? null : "https://${google_compute_global_address.lb.address}.sslip.io"
+}

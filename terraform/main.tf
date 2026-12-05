@@ -70,6 +70,27 @@ module "cloud_run" {
   db_name                  = module.cloud_sql.database_name
   db_user                  = module.cloud_sql.user_name
   db_password              = var.db_password
+  ingress                  = var.cloud_run_ingress
+
+  depends_on = [google_project_service.apis]
+}
+
+# Global static IP: the "public IP" of the app (Cloud Run itself has none).
+resource "google_compute_global_address" "lb" {
+  name       = "php-nginx-app-ip"
+  depends_on = [google_project_service.apis]
+}
+
+module "load_balancer" {
+  source = "./modules/load-balancer"
+
+  name_prefix            = "php-nginx-app"
+  region                 = var.region
+  cloud_run_service_name = module.cloud_run.service_name
+  static_bucket_name     = google_storage_bucket.static_site.name
+  ip_id                  = google_compute_global_address.lb.id
+  ip_address             = google_compute_global_address.lb.address
+  cert_mode              = var.lb_cert_mode
 
   depends_on = [google_project_service.apis]
 }
