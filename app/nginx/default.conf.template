@@ -1,0 +1,25 @@
+# The official nginx image runs envsubst on /etc/nginx/templates/*.template at
+# startup, so ${PORT} (set by Cloud Run for the ingress container) is filled in.
+server {
+    listen ${PORT};
+    server_name _;
+    server_tokens off;
+
+    # Static files. In the full design the load balancer sends /static/* to the
+    # GCS backend bucket; this copy is the fallback for direct access.
+    location /static/ {
+        alias /usr/share/nginx/html/static/;
+        expires 7d;
+        access_log off;
+    }
+
+    # Everything else goes to PHP-FPM (sidecar, same network namespace).
+    location / {
+        include fastcgi_params;
+        fastcgi_pass 127.0.0.1:9000;
+        # Nginx has no PHP files; the path below refers to the PHP container's filesystem.
+        fastcgi_param SCRIPT_FILENAME /var/www/html/index.php;
+        fastcgi_param DOCUMENT_ROOT   /var/www/html;
+        fastcgi_read_timeout 30s;
+    }
+}
